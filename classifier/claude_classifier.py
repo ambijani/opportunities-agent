@@ -113,10 +113,13 @@ class ClaudeClassifier:
                 for job, result in zip(jobs, results):
                     jt = str(result.get("job_type", "")).lower()
                     cat = str(result.get("category", "")).lower()
-                    if job.job_type is None:
-                        job.job_type = jt if jt in ("internship", "full_time") else "internship"
-                    if job.category is None:
-                        job.category = cat if cat in CATEGORIES else "programs"
+                    # Leave unresolved fields as None rather than guessing: the
+                    # pipeline holds those jobs for the next run instead of
+                    # posting them to a possibly wrong channel.
+                    if job.job_type is None and jt in ("internship", "full_time"):
+                        job.job_type = jt
+                    if job.category is None and cat in CATEGORIES:
+                        job.category = cat
 
                 return jobs
 
@@ -127,11 +130,11 @@ class ClaudeClassifier:
                 if attempt < 2:
                     await asyncio.sleep(2 ** attempt)
 
-        # Fallback: apply defaults for anything still unclassified
-        logger.warning("All Claude attempts failed — applying fallback defaults to batch of %d", len(jobs))
-        for job in jobs:
-            if job.job_type is None:
-                job.job_type = "internship"
-            if job.category is None:
-                job.category = "programs"
+        # All attempts failed: leave job_type/category as None. Posting these
+        # under a default channel misfiles them, so the pipeline holds them
+        # unposted and retries on the next run.
+        logger.warning(
+            "All Claude attempts failed — leaving %d job(s) unclassified (held for next run)",
+            len(jobs),
+        )
         return jobs

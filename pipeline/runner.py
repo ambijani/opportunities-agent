@@ -95,7 +95,15 @@ async def run_pipeline(poster, db: Database) -> None:
         claude = ClaudeClassifier()
         needs_claude = await claude.classify_batch(needs_claude)
 
-    classified = new_jobs  # mutations were in-place
+    # Jobs still missing a type or category (Claude failed or returned junk) are
+    # held: not posted, not marked as posted, so the next run retries them.
+    classified = [j for j in new_jobs if j.job_type and j.category]
+    held = len(new_jobs) - len(classified)
+    if held:
+        logger.warning("Held %d job(s) with unresolved classification for next run", held)
+    if not classified:
+        logger.info("No classified jobs to post this run.")
+        return
 
     # ── 4. Validate links ─────────────────────────────────────────────────────
     classified = await validate_jobs(classified)
