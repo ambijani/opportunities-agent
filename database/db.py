@@ -41,7 +41,14 @@ class Database:
                 f"SELECT url_hash FROM posted_jobs WHERE url_hash IN ({placeholders})", chunk
             )
             already_posted.update(row[0] for row in rs.rows)
-        return [j for j, h in zip(jobs, hashes) if h not in already_posted]
+        # Also drop repeats inside this batch (same listing scraped from two sources)
+        new_jobs, seen = [], set()
+        for j, h in zip(jobs, hashes):
+            if h in already_posted or h in seen:
+                continue
+            seen.add(h)
+            new_jobs.append(j)
+        return new_jobs
 
     def mark_posted(self, job, channel_id: int) -> None:
         self._client.execute(
